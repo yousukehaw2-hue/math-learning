@@ -10,5 +10,6 @@ export function adaptiveSession(unit:string,history:Entry[],count=5):Question[]{
  const pool=questions.filter(q=>unit==='すべて'||q.unit===unit),latest=new Map<string,Entry>();for(const h of history)latest.set(h.id,h);
  const rankScore=(q:Question)=>{const ev=skillEvidence(history,q.unit,q.skill),format=formatEvidence(history,unit,questionFormat(q)),seen=latest.has(q.id),last=latest.get(q.id);const difficulty=q.level==='知識理解'?0:q.level==='基本計算'?1:2,target=ev.strong?2:ev.weak?0:1;return Math.abs(difficulty-target)*10+(seen?4:0)+(last&&!last.correct?-3:0)+(last?.hintCount||0)*-.5+(format.weak?-5:format.strong?2:0);};
  const ranked=[...pool].sort((a,b)=>rankScore(a)-rankScore(b)||a.id.localeCompare(b.id));
- return variedSelection(ranked,history,count,q=>ranked.indexOf(q)/Math.max(1,ranked.length)*8+(formatEvidence(history,unit,questionFormat(q)).weak?-4:0));
+ const weakFormats=new Set(pool.map(questionFormat).filter(format=>formatEvidence(history,unit,format).weak));
+ return variedSelection(ranked,history,count,q=>ranked.indexOf(q)/Math.max(1,ranked.length)*8+(weakFormats.has(questionFormat(q))?-4:0),weakFormats.size?q=>weakFormats.has(questionFormat(q)):undefined);
 }

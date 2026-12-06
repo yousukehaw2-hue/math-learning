@@ -5,7 +5,10 @@ import type {Entry} from './review';
 export function questionPattern(q:Question){
  return q.patternId||q.unit+'|'+q.skill+'|'+q.prompt.normalize('NFKC').replace(/[−－]/g,'-').replace(/[-+]?\d+(?:\.\d+)?/g,'#').replace(/\s+/g,' ').trim();
 }
-export function questionFormat(q:Question){return q.type==='choice'?'choice':q.type==='multi-choice'?'multi-choice':q.reasoningType==='図の読み取り'||q.visual?'diagram':q.reasoningType?'word-reasoning':'calculation';}
+export function questionFormat(q:Question){
+ if(q.type!=='number')return q.type;
+ return q.reasoningType==='図の読み取り'||q.visual?'diagram':q.reasoningType?'word-reasoning':'calculation';
+}
 
 /** New records carry sessionId. Historical records remain compatible as five-answer sessions. */
 export function recentSessionPatterns(history:Entry[],patterns:Map<string,string>,sessionCount=3){
@@ -31,7 +34,7 @@ export function recentSessionFormats(history:Entry[],formats:Map<string,string>,
  const counts=new Map<string,number>();for(const session of sessions.slice(-sessionCount))for(const format of session.formats)counts.set(format,(counts.get(format)||0)+1);return counts;
 }
 
-export function variedSelection(pool:Question[],history:Entry[],count:number,preference:(q:Question)=>number=()=>0):Question[]{
+export function variedSelection(pool:Question[],history:Entry[],count:number,preference:(q:Question)=>number=()=>0,priorityFormat?:(q:Question)=>boolean):Question[]{
  const latest=new Map<string,{at:number;correct:boolean}>(),frequency=new Map<string,number>();
  const candidates=[...new Map(pool.map(q=>[q.id,q])).values()];
  const patterns=new Map(candidates.map(q=>[q.id,questionPattern(q)]));
@@ -42,7 +45,13 @@ export function variedSelection(pool:Question[],history:Entry[],count:number,pre
  const result:Question[]=[],used=new Set<string>(),selectedPatterns=new Set<string>(),selectedFormats=new Set<string>(),skillCounts=new Map<string,number>();
  const limit=Math.min(Math.max(0,Math.floor(count)),candidates.length);
  while(result.length<limit){let best:Question|undefined,bestScore=Infinity;
+  const remaining=candidates.filter(q=>!used.has(q.id));
+  const unseenAvailable=remaining.some(q=>!latest.has(q.id));
+  const freshPatternAvailable=remaining.some(q=>!selectedPatterns.has(patterns.get(q.id)!));
+  const eligiblePriority=(q:Question)=>priorityFormat?.(q)&&(!unseenAvailable||!latest.has(q.id))&&(!freshPatternAvailable||!selectedPatterns.has(patterns.get(q.id)!));
+  const reserveLast=result.length===limit-1&&!result.some(q=>priorityFormat?.(q))&&remaining.some(eligiblePriority);
   for(const q of candidates){if(used.has(q.id))continue;const prev=latest.get(q.id),pattern=patterns.get(q.id)!;
+   if(reserveLast&&!eligiblePriority(q))continue;
    const unseenIdAvailable=candidates.some(candidate=>!used.has(candidate.id)&&!latest.has(candidate.id));
    const unusedPatternAvailable=candidates.some(candidate=>!used.has(candidate.id)&&!selectedPatterns.has(patterns.get(candidate.id)!));
    const format=questionFormat(q),unusedFormatAvailable=candidates.some(candidate=>!used.has(candidate.id)&&!selectedFormats.has(questionFormat(candidate)));
